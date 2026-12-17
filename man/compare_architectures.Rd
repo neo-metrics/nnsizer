@@ -79,6 +79,11 @@ with the fewest weights whose mean error is within one standard error of
 the best mean error (Chen & Yang, 2021, p. 868). Chen and Yang also report
 that the rule often predicts worse than plain cross-validation; use
 `selection = "best"` for the lowest cross-validated error.
+
+Whatever the selection, the results mark the model with the lowest
+cross-validated error (column `lowest_error`). When the one-standard-error
+rule chooses a different model, `print()` and [nn_report()] name both and
+give the difference, so the more accurate alternative stays visible.
 }
 \examples{
 s <- suggest_architecture(Species ~ ., iris)

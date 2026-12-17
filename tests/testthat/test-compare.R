@@ -97,3 +97,27 @@ test_that("comparison rows are ordered by hidden size", {
   expect_identical(h, sort(h))
   expect_true(r$results$hidden[1] == "0")
 })
+
+test_that("the lowest-error model is marked and named when it differs", {
+  s <- suggest_architecture(Species ~ ., iris)
+  cmp <- compare_architectures(s, k = 3, repeats = 1, nstart = 1, seed = 1)
+  expect_equal(sum(cmp$results$lowest_error), 1L)
+  expect_equal(cmp$results$hidden[cmp$results$lowest_error], cmp$best)
+  expect_output(print(cmp), "lowest cross-validated error")
+  if (cmp$chosen == cmp$best) expect_null(nnsizer:::.best_note(cmp))
+  # force a disagreement to check the note and the report
+  alt <- setdiff(cmp$results$hidden, cmp$best)[1]
+  cmp2 <- cmp
+  cmp2$chosen <- alt
+  cmp2$results$chosen <- cmp2$results$hidden == alt
+  note <- nnsizer:::.best_note(cmp2)
+  expect_match(note, "selection = \"best\"", fixed = TRUE)
+  expect_match(note, "Chen & Yang (2021, p. 868)", fixed = TRUE)
+  rep <- nn_report(cmp2)
+  expect_true(any(grepl("Lowest error", rep)))
+  expect_true(any(grepl("reported for comparison", rep)))
+  cmp3 <- compare_architectures(s, k = 3, repeats = 1, nstart = 1, seed = 1,
+                                selection = "best")
+  expect_null(nnsizer:::.best_note(cmp3))
+  expect_equal(cmp3$chosen, cmp3$best)
+})

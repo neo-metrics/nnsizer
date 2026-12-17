@@ -12,6 +12,11 @@
 #' that the rule often predicts worse than plain cross-validation; use
 #' `selection = "best"` for the lowest cross-validated error.
 #'
+#' Whatever the selection, the results mark the model with the lowest
+#' cross-validated error (column `lowest_error`). When the one-standard-error
+#' rule chooses a different model, `print()` and [nn_report()] name both and
+#' give the difference, so the more accurate alternative stays visible.
+#'
 #' @param suggestion An `nn_suggestion` object.
 #' @param k Number of folds. Default 5.
 #' @param repeats Number of times the k-fold split is repeated. Default 3.
@@ -130,6 +135,7 @@ compare_architectures <- function(suggestion, k = 5, repeats = 3,
     chosen <- best
   }
   res$chosen <- seq_len(nrow(res)) == chosen
+  res$lowest_error <- seq_len(nrow(res)) == best
 
   structure(list(suggestion = suggestion, results = res, runs = runs,
                  chosen = res$hidden[chosen], best = res$hidden[best],
@@ -236,10 +242,16 @@ print.nn_comparison <- function(x, ...) {
                      mean = round(r$mean, 4), sd = round(r$sd, 4),
                      se_error = round(r$se_error, 4),
                      converged = paste0(round(100 * r$converged), "%"),
-                     chosen = ifelse(r$chosen, "<--", ""))
+                     chosen = ifelse(r$chosen, "<--", ""),
+                     lowest = ifelse(r$lowest_error, "*", ""))
   print(show, row.names = FALSE)
-  cat("\n")
+  cat("  * lowest cross-validated error\n\n")
   cat(strwrap(.choice_sentence(x), width = 78), sep = "\n")
+  bn <- .best_note(x)
+  if (!is.null(bn)) {
+    cat("\n")
+    cat(strwrap(bn, width = 78), sep = "\n")
+  }
   cw <- .convergence_warning(x)
   if (!is.null(cw)) cat("\nWarning:", strwrap(cw, width = 70, exdent = 2), sep = "\n")
   if (isTRUE(x$suggestion$circularity$flag)) {
@@ -381,6 +393,29 @@ print.nn_fit <- function(x, ...) {
   cat(sprintf("nnet fit: %d-%d-%d (%s), %d weights\n", x$profile$n_in, x$size,
               x$profile$n_out, x$profile$type, length(x$model$wts)))
   invisible(x)
+}
+
+# Note naming both models when the one-SE rule and the lowest error differ.
+.best_note <- function(x) {
+  if (x$selection != "one_se" || x$chosen == x$best) return(NULL)
+  r <- x$results
+  ch <- r[r$chosen, ]
+  b <- r[r$lowest_error, ]
+  desc <- function(h) if (h == "0") {
+    paste0("no hidden layer (", .baseline_name(x$suggestion$profile$type), ")")
+  } else paste("one hidden layer with", .neurons(h))
+  f <- function(v) format(round(v, 3), nsmall = 3)
+  sprintf(paste(
+    "Comparison: the one-standard-error rule chose %s, while the lowest",
+    "cross-validated error (selection = \"best\") was with %s. Mean %s: %s",
+    "against %s. The difference in error (%s) is within one standard error of",
+    "the best model (%s), so the two are about equally accurate in these data.",
+    "Chen & Yang (2021, p. 868) report that the one-standard-error rule often",
+    "predicts worse than choosing the lowest cross-validated error; if",
+    "prediction matters more than a small model, use the lowest-error model",
+    "(fit_recommended(x, hidden = %s))."),
+    desc(ch$hidden), desc(b$hidden), x$metric, f(ch$mean), f(b$mean),
+    f(abs(ch$mean_error - b$mean_error)), f(b$se_error), b$hidden)
 }
 
 .neurons <- function(h) {

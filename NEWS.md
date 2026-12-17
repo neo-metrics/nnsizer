@@ -1,3 +1,15 @@
+# nnsizer 0.4.0
+
+* The one-standard-error rule stays the default choice, and the model with the
+  lowest cross-validated error is now always shown next to it: a
+  `lowest_error` column in the results, a `*` in `print()` and a "Lowest
+  error" column in `nn_report()`.
+* When the two differ, `print()` and the report name both models, give their
+  mean metric and the difference against one standard error, and cite Chen &
+  Yang (2021, p. 868) on the weaker predictions of the one-standard-error
+  rule. The methods paragraph reports the lowest-error model for comparison.
+  `selection = "best"` is still available.
+
 # nnsizer 0.3.0
 
 * Only sources that could be read and checked are used. Every rule in

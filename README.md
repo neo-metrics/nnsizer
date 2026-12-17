@@ -59,20 +59,22 @@ can be used directly as inputs.
 | How many hidden neurons? | Rules of thumb, capped by sample size | Hornik et al. (1989); Heaton (2017); Huang (2003) |
 | Is the sample large enough? | 10 and 50 observations per weight | Alwosheel et al. (2018), citing Baum & Haussler (1989) |
 | Does a network add anything? | Model without a hidden layer as baseline | van der Ploeg et al. (2014) |
-| Which candidate? | Repeated k-fold cross-validation, one-standard-error rule | Stathakis (2009); Chen & Yang (2021) |
+| Which candidate? | Repeated k-fold cross-validation; one-standard-error rule as the choice, with the lowest-error model shown beside it | Stathakis (2009); Chen & Yang (2021) |
 
 `nn_rules()` lists every rule with the original statement and page. Every
 statement was read in the source it is cited to; rules known only from
 secondary sources were removed in version 0.3.0. `nn_references()$checked`
 says where each citation was checked.
 
-## Limits of version 0.3.0
+## Limits of version 0.4.0
 
 - Cross-validation covers networks with at most one hidden layer (`nnet`).
   Two-layer candidates are sized and checked but not trained.
 - The one-standard-error rule (the default `selection`) favours small
   networks. Chen & Yang (2021) report that it often predicts worse than plain
-  cross-validation; `selection = "best"` picks the lowest error instead.
+  cross-validation. nnsizer therefore always marks the lowest-error model and,
+  when the two differ, names both with the size of the difference;
+  `selection = "best"` makes the lowest-error model the choice.
 - The gap-statistic decision rule is quoted from the `cluster` package
   documentation (Maechler et al., 2023), which implements Tibshirani et al.
   (2001). The page of the rule in the original paper was not checked.

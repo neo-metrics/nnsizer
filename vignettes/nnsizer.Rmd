@@ -217,5 +217,9 @@ only from secondary sources were removed in version 0.3.0.
 
 Chen and Yang (2021, p. 868) report that the one-standard-error rule often
 predicts worse than plain cross-validation, while it helps to select sparse
-models. Use `selection = "best"` when the lowest cross-validated error
+models. nnsizer keeps the rule as the default choice but always marks the
+model with the lowest cross-validated error (`*` in `print()`, "Lowest error"
+in the report). When the two differ, both are named with the difference in
+error, and the methods paragraph reports the lowest-error model for
+comparison. Use `selection = "best"` when the lowest cross-validated error
 matters more than a small network.

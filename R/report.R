@@ -132,7 +132,8 @@ nn_report <- function(x, file = NULL, format = c("markdown", "text")) {
                Mean = round(r$mean, 4), SD = round(r$sd, 4),
                `SE of error` = round(r$se_error, 4),
                Converged = paste0(round(100 * r$converged), "%"),
-               Chosen = ifelse(r$chosen, "yes", ""), check.names = FALSE)),
+               Chosen = ifelse(r$chosen, "yes", ""),
+               `Lowest error` = ifelse(r$lowest_error, "yes", ""), check.names = FALSE)),
              "")
     if ("0" %in% r$hidden) {
       out <- c(out, paste0("Hidden = 0 is the model without a hidden layer (",
@@ -150,6 +151,8 @@ nn_report <- function(x, file = NULL, format = c("markdown", "text")) {
     }
 
     out <- c(out, sec("Recommendation"), "", .choice_sentence(cmp), "")
+    bn <- .best_note(cmp)
+    if (!is.null(bn)) out <- c(out, bn, "")
     out <- c(out, sec("Draft text for a methods section"), "")
     if (!is.null(lev)) out <- c(out, .levels_paragraph(lev), "")
     out <- c(out, .methods_paragraph(cmp), "")
@@ -357,6 +360,17 @@ nn_report <- function(x, file = NULL, format = c("markdown", "text")) {
          key)
 }
 
+.methods_best_sentence <- function(cmp, metric_name) {
+  if (cmp$selection != "one_se" || cmp$chosen == cmp$best) return("")
+  b <- cmp$results[cmp$results$lowest_error, ]
+  paste0(" The model with the lowest cross-validated error had ",
+         if (b$hidden == "0") "no hidden layer" else
+           paste0(b$hidden, if (b$hidden == "1") " hidden neuron" else " hidden neurons"),
+         " (mean ", metric_name, " = ", format(round(b$mean, 3), nsmall = 3),
+         "); it is reported for comparison, because the one-standard-error rule can predict ",
+         "worse than the lowest-error choice (Chen & Yang, 2021).")
+}
+
 .methods_paragraph <- function(cmp) {
   prof <- cmp$suggestion$profile
   tab <- cmp$suggestion$candidates
@@ -404,6 +418,7 @@ nn_report <- function(x, file = NULL, format = c("markdown", "text")) {
     "and the rest were trained with weight decay ", format(st$decay),
     " and compared by ", st$k, "-fold cross-validation repeated ", st$repeats,
     " times, using ", metric_name, ". ", sel, " ", chosen_txt,
+    .methods_best_sentence(cmp, metric_name),
     if (circ && cmp$metric != "rmse") paste0(
       " Because the categories were derived from the inputs, this accuracy indicates how ",
       "well the model reproduces the classification rule, not the validity of the categories.") else ""
