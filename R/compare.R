@@ -265,6 +265,10 @@ print.nn_comparison <- function(x, ...) {
 .choice_sentence <- function(x) {
   r <- x$results
   ch <- r[r$chosen, ]
+  b <- r[r$hidden == x$best, ]
+  one_se <- x$selection == "one_se"
+  # wts: hidden size with its number of weights
+  wts <- function(h) sprintf("%s (%d weights)", .neurons(h), r$n_weights[match(h, r$hidden)])
   s <- if (ch$hidden == "0") {
     sprintf("Chosen: no hidden layer, i.e. %s (%d weights, %s observations per weight).",
             .baseline_name(x$suggestion$profile$type), ch$n_weights, format(ch$obs_per_weight))
@@ -272,31 +276,47 @@ print.nn_comparison <- function(x, ...) {
     sprintf("Chosen: one hidden layer with %s (%d weights, %s observations per weight).",
             .neurons(ch$hidden), ch$n_weights, format(ch$obs_per_weight))
   }
-  smaller_ok <- x$selection == "one_se" &&
-    any(r$n_weights < ch$n_weights & r$mean_error <= x$limit)
-  if (x$selection == "one_se" && ch$hidden == "0" && smaller_ok) {
-    s <- paste(s, sprintf(
-      "%s A smaller network was also within one standard error of the best, but nnsizer prefers the model without a hidden layer in that case (prefer_baseline = TRUE), because a hidden layer has not shown a gain.",
-      if (x$chosen == x$best) "It had the lowest cross-validated error." else
-        sprintf("The lowest error was with %s, and the model without a hidden layer is within one standard error of it.", .neurons(x$best))))
-  } else if (x$selection == "one_se" && x$chosen != x$best) {
-    s <- paste(s, sprintf(
-      "The lowest error was with %s, but the chosen model is within one standard error of it and uses fewer weights (one-standard-error rule).",
-      .neurons(x$best)))
+
+  if (!one_se) {
+    s <- paste(s, "It had the lowest cross-validated error (selection = \"best\").")
+  } else if (ch$hidden == "0") {
+    if (x$chosen == x$best) {
+      s <- paste(s, "It had the lowest cross-validated error.")
+    } else {
+      s <- paste(s, sprintf("The lowest error was with %s, but this model is within one standard error of it.",
+                            wts(b$hidden)))
+    }
+    # networks with fewer weights than the baseline that were also within one SE
+    smaller <- r$hidden[r$hidden != "0" & r$n_weights < ch$n_weights & r$mean_error <= x$limit]
+    if (length(smaller)) {
+      lead <- if (identical(smaller, x$best)) {
+        sprintf("That network has fewer weights (%d against %d)", b$n_weights, ch$n_weights)
+      } else {
+        sprintf("The %s with %s %s fewer weights and %s within one standard error of %s",
+                if (length(smaller) == 1) "network" else "networks",
+                .and_list(wts(smaller)),
+                if (length(smaller) == 1) "has" else "have",
+                if (length(smaller) == 1) "is" else "are",
+                if (x$best == "0") "it" else "the best")
+      }
+      s <- paste(s, paste0(lead, ", but nnsizer keeps the model without a hidden layer in this case (prefer_baseline = TRUE), because a hidden layer has not shown a gain."))
+    }
+  } else if (x$chosen != x$best) {
+    s <- paste(s, sprintf("The lowest error was with %s, but the chosen model is within one standard error of it and uses fewer weights (one-standard-error rule).",
+                          wts(b$hidden)))
   } else if (ch$n_weights == min(r$n_weights)) {
-    s <- paste(s, "It had the lowest cross-validated error and is also the smallest candidate, so larger models added nothing.")
-  } else if (x$selection == "one_se") {
-    s <- paste(s, "It had the lowest cross-validated error, and no smaller model was within one standard error.")
+    s <- paste(s, "It had the lowest cross-validated error and is also the smallest candidate.")
   } else {
-    s <- paste(s, "It had the lowest cross-validated error.")
+    s <- paste(s, "It had the lowest cross-validated error, and no smaller model was within one standard error of it.")
   }
+
   if (ch$hidden == "0") {
-    s <- paste(s, "A hidden layer did not improve on this model by more than one standard error, so a neural network adds nothing for these data and the simpler model can be reported.")
+    s <- paste(s, "A hidden layer therefore adds nothing for these data, and the simpler model can be reported.")
   } else if ("0" %in% r$hidden) {
-    b <- r[r$hidden == "0", ]
+    b0 <- r[r$hidden == "0", ]
     s <- paste(s, sprintf("The model without a hidden layer (%s) had a mean %s of %s, against %s for the chosen network.",
                           .baseline_name(x$suggestion$profile$type), x$metric,
-                          format(round(b$mean, 3), nsmall = 3),
+                          format(round(b0$mean, 3), nsmall = 3),
                           format(round(ch$mean, 3), nsmall = 3)))
   }
   s

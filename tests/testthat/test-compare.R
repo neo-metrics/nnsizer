@@ -121,3 +121,26 @@ test_that("the lowest-error model is marked and named when it differs", {
   expect_null(nnsizer:::.best_note(cmp3))
   expect_equal(cmp3$chosen, cmp3$best)
 })
+
+test_that("the choice sentence names each model once and does not repeat itself", {
+  cmp <- recommend_nn(Species ~ ., iris, k = 3, repeats = 1, nstart = 1, seed = 1)
+  r <- cmp$results
+  # baseline chosen, a smaller network has the lowest error
+  cmp$chosen <- "0"; cmp$best <- "1"
+  cmp$results$chosen <- r$hidden == "0"
+  cmp$results$lowest_error <- r$hidden == "1"
+  cmp$limit <- max(r$mean_error) + 1
+  txt <- nnsizer:::.choice_sentence(cmp)
+  expect_match(txt, "The lowest error was with 1 neuron", fixed = TRUE)
+  expect_match(txt, "That network has fewer weights", fixed = TRUE)
+  expect_false(grepl("A smaller network", txt, fixed = TRUE))
+  expect_equal(lengths(regmatches(txt, gregexpr("prefer_baseline", txt))), 1L)
+  # baseline has the lowest error, a smaller network is within one SE
+  cmp$best <- "0"; cmp$results$lowest_error <- r$hidden == "0"
+  txt2 <- nnsizer:::.choice_sentence(cmp)
+  expect_match(txt2, "It had the lowest cross-validated error.", fixed = TRUE)
+  expect_match(txt2, "The network with 1 neuron (11 weights) has fewer weights", fixed = TRUE)
+  # selection = "best"
+  cmp$selection <- "best"
+  expect_match(nnsizer:::.choice_sentence(cmp), "selection = \"best\"", fixed = TRUE)
+})

@@ -66,7 +66,7 @@ statement was read in the source it is cited to; rules known only from
 secondary sources were removed in version 0.3.0. `nn_references()$checked`
 says where each citation was checked.
 
-## Limits of version 0.4.0
+## Limits of version 0.4.1
 
 - Cross-validation covers networks with at most one hidden layer (`nnet`).
   Two-layer candidates are sized and checked but not trained.

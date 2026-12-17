@@ -1,7 +1,7 @@
 Package: nnsizer
 Type: Package
 Title: Reference-Based Architecture Advice for Feed-Forward Neural Networks
-Version: 0.4.0
+Version: 0.4.1
 Authors@R: person("Febrian", "Solikhin", role = c("aut", "cre"),
     email = "febriansolikhin.2023@student.uny.ac.id")
 Description: Suggests starting architectures (hidden layers and neurons)

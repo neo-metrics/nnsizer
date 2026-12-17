@@ -1,3 +1,11 @@
+# nnsizer 0.4.1
+
+* Clearer "Chosen" text in `print()` and `nn_report()`. When the model
+  without a hidden layer is kept although a network with fewer weights is
+  within one standard error, that network is now named with its number of
+  weights, and it is no longer described as a second, separate network when
+  it is the lowest-error model itself. Each fact is stated once.
+
 # nnsizer 0.4.0
 
 * The one-standard-error rule stays the default choice, and the model with the
