@@ -1,0 +1,99 @@
+test_that("cross-validation runs for classification and picks a candidate", {
+  s <- suggest_architecture(Species ~ ., iris)
+  cmp <- compare_architectures(s, k = 3, repeats = 1, nstart = 1, seed = 1)
+  expect_s3_class(cmp, "nn_comparison")
+  expect_equal(sum(cmp$results$chosen), 1L)
+  expect_true(all(cmp$results$mean > 0.5))
+  expect_output(print(cmp), "Chosen")
+  fit <- fit_recommended(cmp)
+  pr <- predict(fit, iris)
+  expect_true(mean(pr == iris$Species) > 0.8)
+  expect_equal(dim(predict(fit, iris, type = "prob")), c(150L, 3L))
+})
+
+test_that("cross-validation works for regression and binary tasks", {
+  cmp <- recommend_nn(mpg ~ wt + hp, mtcars, k = 3, repeats = 1, nstart = 1, seed = 2)
+  expect_equal(cmp$metric, "rmse")
+  expect_true(all(is.finite(cmp$results$mean)))
+  pr <- predict(fit_recommended(cmp), mtcars)
+  expect_length(pr, 32)
+  bin <- transform(iris[51:150, ], Species = droplevels(Species))
+  cmp2 <- recommend_nn(Species ~ ., bin, k = 3, repeats = 1, nstart = 1, seed = 3,
+                       metric = "logloss")
+  expect_equal(cmp2$metric, "logloss")
+  expect_equal(levels(predict(fit_recommended(cmp2), bin)), levels(bin$Species))
+})
+
+test_that("report lists choice and references", {
+  cmp <- recommend_nn(level ~ ., sim_assessment, k = 3, repeats = 1, nstart = 1, seed = 4)
+  rep <- nn_report(cmp)
+  expect_true(any(grepl("Recommendation", rep)))
+  expect_true(any(grepl("Alwosheel", rep)))
+  expect_true(any(grepl("p. 175", rep)))
+  f <- tempfile(fileext = ".md")
+  nn_report(cmp, file = f)
+  expect_true(file.exists(f))
+  txt <- nn_report(suggest_architecture(Species ~ ., iris), format = "text")
+  expect_false(any(grepl("`", txt)))
+})
+
+test_that("default settings converge on sim_assessment and iris", {
+  s <- suggest_architecture(level ~ ., sim_assessment)
+  cmp <- compare_architectures(s, k = 5, repeats = 1, seed = 1)
+  expect_true(all(cmp$results$converged >= 0.9))
+  expect_false(any(cmp$results$low_convergence))
+  cmp2 <- compare_architectures(suggest_architecture(Species ~ ., iris),
+                                k = 5, repeats = 1, seed = 1)
+  expect_true(all(cmp2$results$converged >= 0.9))
+})
+
+test_that("low convergence is flagged and can block the choice", {
+  s <- suggest_architecture(level ~ ., sim_assessment)
+  cmp <- compare_architectures(s, k = 3, repeats = 1, seed = 1, decay = 0,
+                               maxit = 5, retries = 0, nstart = 1,
+                               drop_unconverged = TRUE)
+  expect_true(any(cmp$results$low_convergence))
+  expect_output(print(cmp), "Warning")
+  expect_true(any(grepl("Convergence warning", nn_report(cmp))))
+})
+
+test_that("choice sentence fits when the smallest candidate wins", {
+  cmp <- recommend_nn(Species ~ ., iris, k = 3, repeats = 1, seed = 1)
+  if (cmp$chosen == cmp$results$hidden[which.min(cmp$results$n_weights)]) {
+    expect_false(grepl("no smaller model", nnsizer:::.choice_sentence(cmp)))
+  } else {
+    succeed()
+  }
+})
+
+test_that("the model without a hidden layer is compared and can be fitted", {
+  cmp <- recommend_nn(Species ~ ., iris, k = 3, repeats = 1, seed = 1)
+  expect_true("0" %in% cmp$results$hidden)
+  expect_match(nnsizer:::.choice_sentence(cmp), "without a hidden layer|no hidden layer")
+  fit0 <- fit_recommended(cmp, hidden = 0)
+  expect_equal(length(fit0$model$wts), count_weights(4, 0, 3))
+  expect_true(mean(predict(fit0, iris) == iris$Species) > 0.9)
+  expect_true(any(grepl("multinomial logistic regression", nn_report(cmp))))
+})
+
+test_that("prefer_baseline picks the model without a hidden layer when it is within one SE", {
+  s <- suggest_architecture(level ~ ., sim_assessment)
+  a <- compare_architectures(s, k = 5, repeats = 2, seed = 2026)
+  b <- compare_architectures(s, k = 5, repeats = 2, seed = 2026, prefer_baseline = FALSE)
+  r <- a$results
+  within <- r$mean_error[r$hidden == "0"] <= a$limit
+  if (within) {
+    expect_equal(a$chosen, "0")
+    expect_match(nnsizer:::.choice_sentence(a), "prefer")
+  }
+  expect_equal(b$chosen, b$results$hidden[b$results$mean_error <= b$limit][
+    which.min(b$results$n_weights[b$results$mean_error <= b$limit])])
+})
+
+test_that("comparison rows are ordered by hidden size", {
+  s <- suggest_architecture(level ~ ., data = sim_assessment, labels_from = FALSE)
+  r <- compare_architectures(s, k = 3, repeats = 1, seed = 1)
+  h <- as.integer(r$results$hidden)
+  expect_identical(h, sort(h))
+  expect_true(r$results$hidden[1] == "0")
+})

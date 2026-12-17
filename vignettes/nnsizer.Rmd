@@ -1,0 +1,221 @@
+---
+title: "Neural network classification for measurement data with nnsizer"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Neural network classification for measurement data with nnsizer}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+Neural networks are increasingly used to classify examinees from test data:
+item scores, ability estimates (theta) from an item response theory (IRT)
+model, or other features. Three decisions come before any training, and
+reviewers ask about each of them:
+
+1. **How many categories?** Sometimes they are given, for example by
+   standard setting. Often they are not.
+2. **How large a network?** The number of hidden neurons is usually set by
+   a rule of thumb, and rules of thumb disagree.
+3. **Does the sample support it?** A network has many weights, and
+   measurement samples are often a few hundred examinees.
+
+`nnsizer` answers each question with published criteria, cites them with
+page numbers and the original statements, and writes a report with a
+draft methods paragraph. It works with any numeric inputs and makes no
+assumption about the test design.
+
+| Step | Function | Criteria |
+|---|---|---|
+| Reduce many items to fewer inputs (optional) | `reduce_inputs()` | Parallel analysis (Horn, 1965) or scale scores |
+| Number of categories (when none are given) | `suggest_categories()`, `add_levels()` | Mixture-model BIC, gap statistic, silhouette width, Calinski-Harabasz ratio, optional bootstrap LRT |
+| Candidate architectures and sample size | `suggest_architecture()` | Published rules of thumb; 10 and 50 observations per weight |
+| Choice | `compare_architectures()` | Repeated k-fold cross-validation, one-standard-error rule, a model without a hidden layer as baseline |
+| Report | `nn_report()` | All of the above, with sources |
+
+`nn_rules()` lists every rule with its source, page, the original statement
+and whether it was checked in the primary source.
+
+## Example data
+
+`sim_items` holds 800 simulated respondents answering 18 five-point items,
+six for each of three dimensions, with three latent profiles. It also holds
+the mean of each dimension's items and, for checking only, the true
+profile.
+
+```{r}
+library(nnsizer)
+items <- grep("^(cl|ev|re)[0-9]", names(sim_items), value = TRUE)
+dim(sim_items[items])
+```
+
+## Step 1 (optional): fewer inputs
+
+Every input adds weights. With 18 items, three outputs and one hidden layer
+of five neurons, a network has `r count_weights(18, 5, 3)` weights. Three
+ways to reduce the inputs:
+
+* IRT ability estimates per dimension, estimated with an IRT package. This
+  is usually the best choice, because it uses the measurement model the test
+  was built on. Pass the estimates as ordinary numeric columns.
+* Scale scores from the test blueprint:
+
+```{r}
+blueprint <- list(claim = items[1:6], evidence = items[7:12], reasoning = items[13:18])
+sc <- reduce_inputs(sim_items[items], method = "scales", scales = blueprint)
+sc
+```
+
+* Principal components, with the number chosen by parallel analysis:
+
+```{r}
+pc <- reduce_inputs(sim_items, vars = items, nsim = 50, seed = 1)
+pc
+```
+
+The rest of this vignette uses the three scale scores.
+
+## Step 2: how many categories?
+
+When the data have no categories, `suggest_categories()` asks how many
+groups the inputs support under several criteria and reports how far they
+agree.
+
+```{r}
+cats <- suggest_categories(sc$data, vars = c("claim", "evidence", "reasoning"),
+                           k_range = 1:6, nboot = 20, stability = 10, seed = 1)
+cats
+```
+
+Here `r round(100 * cats$agreement)`% of the criteria agree on
+`r cats$consensus` categories. They do not always agree. With the 18 items
+as inputs instead of the three scale scores:
+
+```{r}
+cats_items <- suggest_categories(sim_items, vars = items, k_range = 1:5,
+                                 nboot = 20, stability = 0, seed = 1)
+cats_items$criteria[, c("label", "chosen_k")]
+```
+
+When the criteria disagree, the number of categories is not well supported
+by the inputs alone, and a substantive definition is safer.
+`nn_report(cats)` writes the full table of criterion values with sources.
+
+## Step 3: the circularity problem
+
+`add_levels()` adds the categories to the data:
+
+```{r}
+d <- add_levels(sc$data, cats)
+table(d$level)
+```
+
+A network trained to predict these categories from the same scale scores
+learns to reproduce the mixture model's classification rule. Its accuracy
+then measures agreement with that rule, not the validity of the categories,
+and a high value is expected. `nnsizer` marks the data and flags this in
+every later step:
+
+```{r}
+s <- suggest_architecture(level ~ claim + evidence + reasoning, data = d)
+s
+```
+
+The same check recognises categories that are cut points on the total
+score, such as tertiles of the sum of the items, even when they were made
+outside `nnsizer`. If the categories come from an independent source, such
+as standard-setting judgements or an external criterion, state it with
+`labels_from = FALSE`. If they were derived from other variables, name them
+with `labels_from = c(...)`.
+
+What can a network still add when the categories are derived? A fixed
+scoring rule that gives category probabilities for new examinees without
+refitting the mixture model. Evidence that the categories are meaningful
+has to come from elsewhere: an external criterion, standard setting, or
+classification consistency in a new sample.
+
+## Step 4: compare and choose
+
+```{r}
+cmp <- compare_architectures(s, k = 5, repeats = 2, seed = 2026)
+cmp
+```
+
+The model without a hidden layer (hidden = 0, here multinomial logistic
+regression) is always in the comparison. When it does as well as the
+networks, a neural network adds nothing for these data and the simpler model
+can be reported. Categories from a Gaussian mixture with a shared covariance
+matrix are separated by linear boundaries, so a model without a hidden layer
+is expected to reproduce them well.
+
+With categories from an independent source the logic is the same.
+`sim_assessment` has 500 simulated students with three ability estimates
+and a performance level that depends on them with noise:
+
+```{r}
+cmp2 <- recommend_nn(level ~ ., data = sim_assessment, k = 5, repeats = 2,
+                     seed = 2026, labels_from = FALSE)
+cmp2
+fit <- fit_recommended(cmp2)
+head(predict(fit, sim_assessment, type = "prob"), 3)
+```
+
+## Step 5: the report
+
+```{r, results = "asis"}
+cat(nn_report(cmp), sep = "\n")
+```
+
+Use `nn_report(cmp, file = "nn-report.md")` to save it, and
+`nn_report(cats)` for the report on the number of categories alone.
+
+## Small samples
+
+When even one hidden neuron gives fewer than 10 observations per weight,
+`nnsizer` says how many inputs the sample can support:
+
+```{r}
+small <- sim_items[1:120, c(items, "true_profile")]
+suggest_architecture(true_profile ~ ., data = small)$notes
+```
+
+## Notes for a submission to Applied Psychological Measurement
+
+The journal's author instructions (Sage, "Applied Psychological
+Measurement: Manuscript submission guidelines", checked December 2026)
+describe two routes that fit work done with `nnsizer`:
+
+* **Computer Program Exchange.** "Only abstracts designed for the exchange
+  of software that would be otherwise unavailable will be published." The
+  abstract is "limited to two typed double-spaced manuscript pages", the
+  source code, an executable, documentation and sample input and output
+  must be available, and "Programs that run on multiple operating systems
+  are strongly preferred." `nnsizer` is plain R and runs wherever R runs;
+  the reports above can serve as sample output.
+* **A research article.** "APM welcomes studies reporting simulations, but
+  such studies must include critical discussion of the results", including
+  "conclusions and guidance for the practical application of the techniques
+  under consideration". "Inclusion of large tables of numbers is strongly
+  discouraged", and the journal "does not publish papers that are purely
+  statistical in nature" unless they are "demonstrably related to applied
+  measurement problems". A study of when a neural network adds anything
+  over the model without a hidden layer, and of how the circularity of
+  derived categories inflates accuracy, would be such guidance.
+
+## Sources and their status
+
+```{r}
+nn_rules()[, c("id", "role", "ref", "page", "status")]
+```
+
+Every rule's statement was read in the source it is cited to. Rules known
+only from secondary sources were removed in version 0.3.0.
+`nn_references()$checked` says where each citation was checked.
+
+Chen and Yang (2021, p. 868) report that the one-standard-error rule often
+predicts worse than plain cross-validation, while it helps to select sparse
+models. Use `selection = "best"` when the lowest cross-validated error
+matters more than a small network.
