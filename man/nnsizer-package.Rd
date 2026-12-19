@@ -10,7 +10,9 @@ Start with [suggest_architecture()] to get candidate architectures from
 published rules and a sample-size check, compare them with
 [compare_architectures()] (or do both with [recommend_nn()]), and write a
 report with [nn_report()]. [nn_rules()] lists every rule with its source,
-page and original statement.
+page and original statement. The rules are a table: add a rule from a
+newer study with [nn_rule()], drop one by filtering, and keep your own
+version with [nn_rules_write()] and [nn_rules_read()].
 }
 \details{
 When the data have no categories yet, [suggest_categories()] asks how many
@@ -18,6 +20,14 @@ groups the inputs support under several published criteria and
 [add_levels()] adds them, marked as derived from the inputs so that the
 later steps flag the circularity. [reduce_inputs()] turns many items into
 fewer inputs when the sample cannot support one input per item.
+}
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/neo-metrics/nnsizer}
+  \item Report bugs at \url{https://github.com/neo-metrics/nnsizer/issues}
+}
+
 }
 \author{
 \strong{Maintainer}: Febrian Solikhin \email{febriansolikhin.2023@student.uny.ac.id}

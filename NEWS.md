@@ -1,3 +1,23 @@
+# nnsizer 0.5.0
+
+* The rules are now a table that drives the candidates: rules with role
+  `"neurons"` carry an R expression (new column `expr`) that
+  `suggest_architecture()` evaluates. New argument `rules` in
+  `suggest_architecture()` takes a filtered or extended table.
+* New `nn_rule()` defines a rule from a newer study or another field, with
+  its citation, page and statement. Reports cite it and mark it as added by
+  the user.
+* New `nn_rules_write()` and `nn_rules_read()` save a rule table to CSV and
+  read it back with checks, so a team can keep its own version of the rules.
+* `nn_rules()` gains columns `source`, `checked_on`, `citation` and `cite`,
+  and an attribute with the date the built-in rules were last checked. The
+  report states which rule table it used.
+* The caps `heaton_cap` and `huang_cap` apply only when they are in the
+  rule table, so they can be switched off by filtering.
+* `nn_rules(status = "second-hand")` is replaced by `status = "user"`.
+* DESCRIPTION: general wording (any tabular classification or regression
+  data), URL and BugReports fields.
+
 # nnsizer 0.4.1
 
 * Clearer "Chosen" text in `print()` and `nn_report()`. When the model

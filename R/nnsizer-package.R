@@ -4,7 +4,9 @@
 #' published rules and a sample-size check, compare them with
 #' [compare_architectures()] (or do both with [recommend_nn()]), and write a
 #' report with [nn_report()]. [nn_rules()] lists every rule with its source,
-#' page and original statement.
+#' page and original statement. The rules are a table: add a rule from a
+#' newer study with [nn_rule()], drop one by filtering, and keep your own
+#' version with [nn_rules_write()] and [nn_rules_read()].
 #'
 #' When the data have no categories yet, [suggest_categories()] asks how many
 #' groups the inputs support under several published criteria and

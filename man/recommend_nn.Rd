@@ -11,6 +11,7 @@ recommend_nn(
   min_ratio = 10,
   baseline = TRUE,
   labels_from = NULL,
+  rules = nn_rules(),
   ...
 )
 }
@@ -36,6 +37,10 @@ points on the total (sum) of the numeric inputs. Give the names of the
 variables the categories were derived from to declare it yourself, or
 `FALSE` to state that the categories come from an independent source
 (for example standard setting or an external criterion).}
+
+\item{rules}{A rule table. Default [nn_rules()]. The caps `heaton_cap`
+(fewer hidden neurons than twice the inputs) and `huang_cap` apply only
+when they are in the table.}
 
 \item{...}{Passed to [compare_architectures()].}
 }

@@ -5,8 +5,13 @@
 #' against published sample-size ratios. Each candidate keeps the rules
 #' that produced it, so the source and page can be reported.
 #'
-#' Only rules whose statement was read in the source they are cited to are
-#' used (see [nn_rules()]).
+#' The candidates come from the rules with role `"neurons"` in `rules`
+#' (by default [nn_rules()], whose statements were all read in the sources
+#' they are cited to). Because the rules are a table, a rule can be dropped
+#' by filtering it out, and a rule from a newer study can be added with
+#' [nn_rule()]; the report then cites it as added by the user. Whatever the
+#' rules suggest, [compare_architectures()] decides among the candidates by
+#' cross-validation, so the rules only set the starting points.
 #'
 #' @param formula A model formula, e.g. `Species ~ .`.
 #' @param data A data frame.
@@ -24,19 +29,22 @@
 #'   variables the categories were derived from to declare it yourself, or
 #'   `FALSE` to state that the categories come from an independent source
 #'   (for example standard setting or an external criterion).
+#' @param rules A rule table. Default [nn_rules()]. The caps `heaton_cap`
+#'   (fewer hidden neurons than twice the inputs) and `huang_cap` apply only
+#'   when they are in the table.
 #' @return An object of class `nn_suggestion`.
 #' @examples
 #' s <- suggest_architecture(Species ~ ., iris)
 #' s
 #' @export
 suggest_architecture <- function(formula, data, extra = NULL, min_ratio = 10, baseline = TRUE,
-                                 labels_from = NULL) {
+                                 labels_from = NULL, rules = nn_rules()) {
+  .validate_rules(rules)
   prof <- nn_profile(formula, data)
   circ <- .check_circularity(prof, data, labels_from)
   n_in <- prof$n_in
   n_out <- prof$n_out
   n <- prof$n
-  rules <- nn_rules()
 
   cand <- list()
   add <- function(id, hidden) {
@@ -46,10 +54,11 @@ suggest_architecture <- function(formula, data, extra = NULL, min_ratio = 10, ba
   }
   has <- function(id) id %in% rules$id
 
-  if (has("heaton_between")) add("heaton_between", max(1, round((n_out + n_in) / 2)))
-  if (has("heaton_two_thirds")) add("heaton_two_thirds", ceiling(2 / 3 * n_in) + n_out)
-  if (has("sample_max_10x")) add("sample_max_10x", .max_hidden_for_ratio(n, n_in, n_out, 10))
-  if (has("sample_max_50x")) add("sample_max_50x", .max_hidden_for_ratio(n, n_in, n_out, 50))
+  gen <- which(rules$role == "neurons" & nzchar(rules$expr))
+  for (i in gen) {
+    h <- .eval_rule(rules$expr[i], n_in = n_in, n_out = n_out, n = n)
+    if (is.finite(h)) add(rules$id[i], round(h))
+  }
   if (!is.null(extra)) {
     if (!is.list(extra)) extra <- list(extra)
     for (e in extra) add("user", e)
@@ -76,12 +85,16 @@ suggest_architecture <- function(formula, data, extra = NULL, min_ratio = 10, ba
   tab$obs_per_weight <- ss$obs_per_weight
   tab$meets_10x <- ss$meets_10x
   tab$meets_50x <- ss$meets_50x
-  tab$below_2x_inputs <- vapply(hid_list, function(h) all(h < 2 * n_in), TRUE)
-  tab$below_huang_bound <- tab$total_hidden <= 2 * sqrt((n_out + 2) * n)
+  tab$below_2x_inputs <- if (has("heaton_cap")) {
+    vapply(hid_list, function(h) all(h < 2 * n_in), TRUE)
+  } else rep(TRUE, length(hid_list))
+  tab$below_huang_bound <- if (has("huang_cap")) {
+    tab$total_hidden <= 2 * sqrt((n_out + 2) * n)
+  } else rep(TRUE, length(hid_list))
   tab$status <- vapply(ukey, function(k) {
-    st <- unique(c(nn_rules()$status[match(ids[key == k], nn_rules()$id)]))
+    st <- unique(c(rules$status[match(ids[key == k], rules$id)]))
     st[is.na(st)] <- "user/baseline"
-    if ("verified" %in% st) "verified" else paste(st, collapse = ", ")
+    if ("verified" %in% st) "verified" else if ("user" %in% st) "user rule" else paste(st, collapse = ", ")
   }, "")
   tab$evaluate <- tab$layers == 1 & tab$obs_per_weight >= min_ratio &
     tab$below_2x_inputs

@@ -9,11 +9,14 @@
 
 # nnsizer
 
-Reference-based advice for neural network classification of measurement
-data in R: how many categories the data support, how large a network the
-sample can carry, and whether a network adds anything over a model without
-a hidden layer. Every recommendation cites its source with the page and the
-original statement.
+Reference-based advice for sizing feed-forward neural networks on tabular
+data in R, for classification or regression: how large a network the
+sample can carry, whether a hidden layer adds anything over a model without
+one, and, when the categories are not given, how many the data support.
+Every recommendation cites its source with the page and the original
+statement. The rules are a table that you can filter, extend with rules
+from newer studies (`nn_rule()`), save and reload (`nn_rules_write()`,
+`nn_rules_read()`).
 
 ## Installation
 
@@ -26,6 +29,22 @@ remotes::install_github("neo-metrics/nnsizer", build_vignettes = TRUE)
 
 ```r
 library(nnsizer)
+
+# Any data frame: suggest, cross-validate and choose in one call
+cmp <- recommend_nn(mag ~ ., data = quakes, k = 5, repeats = 2, seed = 1)
+cmp
+
+# Add a rule from a newer study and use it alongside the built-in ones
+r <- nn_rule("my_rule", "round(sqrt(n_in * n_out)) + 1",
+             label = "Geometric mean plus one", cite = "Author (2027)",
+             citation = "Author, A. (2027). Title. Journal, 1, 1-10.",
+             page = "p. 3", quote = "The statement in the source.")
+s <- suggest_architecture(mag ~ ., data = quakes, rules = rbind(nn_rules(), r))
+```
+
+A fuller workflow, where the categories must be found first:
+
+```r
 data(sim_items)   # simulated item scores, no categories yet
 
 # 1. How many categories do the inputs support?

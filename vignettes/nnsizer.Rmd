@@ -1,8 +1,8 @@
 ---
-title: "Neural network classification for measurement data with nnsizer"
+title: "Sizing a neural network from published rules and cross-validation with nnsizer"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Neural network classification for measurement data with nnsizer}
+  %\VignetteIndexEntry{Sizing a neural network with nnsizer}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -11,22 +11,20 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
-Neural networks are increasingly used to classify examinees from test data:
-item scores, ability estimates (theta) from an item response theory (IRT)
-model, or other features. Three decisions come before any training, and
-reviewers ask about each of them:
-
-1. **How many categories?** Sometimes they are given, for example by
-   standard setting. Often they are not.
-2. **How large a network?** The number of hidden neurons is usually set by
-   a rule of thumb, and rules of thumb disagree.
-3. **Does the sample support it?** A network has many weights, and
-   measurement samples are often a few hundred examinees.
+Before a multilayer perceptron is trained on tabular data, someone has to
+decide how many hidden neurons it gets, whether the sample can carry that
+many weights, and whether a hidden layer is needed at all. These choices are
+usually made with a rule of thumb, and rules of thumb disagree. When the
+outcome is a set of categories that the data do not provide, a fourth
+question comes first: how many categories do the inputs support?
 
 `nnsizer` answers each question with published criteria, cites them with
-page numbers and the original statements, and writes a report with a
-draft methods paragraph. It works with any numeric inputs and makes no
-assumption about the test design.
+page numbers and the original statements, settles the choice by repeated
+cross-validation against a model without a hidden layer, and writes a
+report with a draft methods paragraph. It works with any data frame with a
+factor or numeric outcome. The rules are kept in a table that you can
+filter, extend with rules from newer studies, save and reload (see
+"Keeping the rules up to date" below).
 
 | Step | Function | Criteria |
 |---|---|---|
@@ -37,9 +35,40 @@ assumption about the test design.
 | Report | `nn_report()` | All of the above, with sources |
 
 `nn_rules()` lists every rule with its source, page, the original statement
-and whether it was checked in the primary source.
+and the date it was last checked.
 
-## Example data
+## Any tabular data
+
+The short route is `recommend_nn()`, which runs `suggest_architecture()` and
+`compare_architectures()` in one call. A classification example:
+
+```{r}
+library(nnsizer)
+cmp_iris <- recommend_nn(Species ~ ., data = iris, k = 5, repeats = 2, seed = 1)
+cmp_iris
+```
+
+A regression example with the `quakes` data (magnitude from location, depth
+and the number of stations):
+
+```{r}
+cmp_q <- recommend_nn(mag ~ ., data = quakes, k = 5, repeats = 2, seed = 1)
+cmp_q
+```
+
+In both cases the model without a hidden layer (multinomial logistic or
+linear regression) is part of the comparison, so the output says directly
+whether a hidden layer adds anything.
+
+## A worked example with derived categories
+
+The rest of this vignette follows a fuller workflow on measurement data,
+where the categories have to be found first.
+
+`sim_items` holds 800 simulated respondents answering 18 five-point items,
+six for each of three dimensions, with three latent profiles. It also holds
+the mean of each dimension's items and, for checking only, the true
+profile.
 
 `sim_items` holds 800 simulated respondents answering 18 five-point items,
 six for each of three dimensions, with three latent profiles. It also holds
@@ -47,7 +76,6 @@ the mean of each dimension's items and, for checking only, the true
 profile.
 
 ```{r}
-library(nnsizer)
 items <- grep("^(cl|ev|re)[0-9]", names(sim_items), value = TRUE)
 dim(sim_items[items])
 ```
@@ -182,28 +210,47 @@ small <- sim_items[1:120, c(items, "true_profile")]
 suggest_architecture(true_profile ~ ., data = small)$notes
 ```
 
-## Notes for a submission to Applied Psychological Measurement
+## Keeping the rules up to date
 
-The journal's author instructions (Sage, "Applied Psychological
-Measurement: Manuscript submission guidelines", checked December 2026)
-describe two routes that fit work done with `nnsizer`:
+Rules of thumb change as new studies appear. In `nnsizer` they are data,
+not code: each rule with role `"neurons"` carries an R expression in the
+sizes `n_in`, `n_out` and `n`, and `suggest_architecture()` evaluates the
+rules it is given. A rule from a newer study, or from another field, is
+added with `nn_rule()`:
 
-* **Computer Program Exchange.** "Only abstracts designed for the exchange
-  of software that would be otherwise unavailable will be published." The
-  abstract is "limited to two typed double-spaced manuscript pages", the
-  source code, an executable, documentation and sample input and output
-  must be available, and "Programs that run on multiple operating systems
-  are strongly preferred." `nnsizer` is plain R and runs wherever R runs;
-  the reports above can serve as sample output.
-* **A research article.** "APM welcomes studies reporting simulations, but
-  such studies must include critical discussion of the results", including
-  "conclusions and guidance for the practical application of the techniques
-  under consideration". "Inclusion of large tables of numbers is strongly
-  discouraged", and the journal "does not publish papers that are purely
-  statistical in nature" unless they are "demonstrably related to applied
-  measurement problems". A study of when a neural network adds anything
-  over the model without a hidden layer, and of how the circularity of
-  derived categories inflates accuracy, would be such guidance.
+```{r}
+geo <- nn_rule(
+  id = "my_rule", expr = "round(sqrt(n_in * n_out)) + 1",
+  label = "Geometric mean of input and output size, plus one",
+  cite = "Example (2027)",
+  citation = "Example, A. (2027). A hypothetical rule. Journal of Examples, 1, 1-10.",
+  page = "p. 3", quote = "The statement as written in the source.")
+my_rules <- rbind(nn_rules(), geo)
+s_geo <- suggest_architecture(level ~ claim + evidence + reasoning,
+                              data = d, rules = my_rules)
+s_geo$candidates[, c("hidden", "rules", "status")]
+```
+
+(The rule above is made up for the example.) A built-in rule is dropped by
+filtering it out, for example
+`nn_rules()[nn_rules()$id != "sample_max_50x", ]`. The caps
+`heaton_cap` and `huang_cap` apply only when they are in the table.
+
+A team can keep its own version of the table in a file:
+
+```{r}
+f <- tempfile(fileext = ".csv")
+nn_rules_write(my_rules, f)
+team_rules <- nn_rules_read(f)
+nrow(team_rules)
+```
+
+`nn_rules_read()` checks the table: it needs every column, unique ids, a
+citation for each user rule, and expressions that use only the sizes,
+`max_hidden()` and arithmetic, so a file cannot run other code. Each
+report states which rule table it used, the date on which the built-in
+rules were last checked, and which rules were added by the user, so a
+reader can see what the advice rests on.
 
 ## Sources and their status
 
@@ -211,8 +258,8 @@ describe two routes that fit work done with `nnsizer`:
 nn_rules()[, c("id", "role", "ref", "page", "status")]
 ```
 
-Every rule's statement was read in the source it is cited to. Rules known
-only from secondary sources were removed in version 0.3.0.
+Every built-in rule's statement was read in the source it is cited to.
+Rules known only from secondary sources were removed in version 0.3.0.
 `nn_references()$checked` says where each citation was checked.
 
 Chen and Yang (2021, p. 868) report that the one-standard-error rule often

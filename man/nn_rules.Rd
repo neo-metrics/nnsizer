@@ -10,8 +10,8 @@ nn_rules(status = NULL, role = NULL)
 nn_references(keys = NULL)
 }
 \arguments{
-\item{status}{Optional filter. Since version 0.3.0 every rule is
-`"verified"`: its statement was read in the source it is cited to.}
+\item{status}{Optional filter: `"verified"` (built-in rules whose
+statement was read in the source they are cited to) or `"user"`.}
 
 \item{role}{Optional filter on the role, e.g. `"neurons"`, `"categories"`
 or `"reduction"`.}
@@ -19,7 +19,9 @@ or `"reduction"`.}
 \item{keys}{Optional character vector of reference keys.}
 }
 \value{
-A data frame.
+A data frame with one row per rule. Its attribute
+  `"registry_checked"` gives the date the built-in rules were last
+  checked.
 }
 \description{
 `nn_rules()` lists every rule the package can apply, with its role, the
@@ -27,8 +29,20 @@ formula as implemented, the source, the page and the original statement.
 `nn_references()` returns the full citations and, in `checked`, where each
 citation's details were checked and what is still unconfirmed.
 }
+\details{
+The rules are data, not code. Rules with role `"neurons"` carry an R
+expression (column `expr`) that [suggest_architecture()] evaluates to get
+a candidate number of hidden neurons. The table can therefore be filtered
+(to drop a rule), extended with [nn_rule()] (to add a rule from a newer
+study), saved with [nn_rules_write()] and read back with
+[nn_rules_read()], and passed to [suggest_architecture()] through its
+`rules` argument. Each row records its `source` (`"built-in"` or
+`"user"`) and the date its statement was last checked (`checked_on`), so
+a report shows which version of the evidence it rests on.
+}
 \examples{
 nn_rules("verified")[, c("id", "formula", "ref", "page")]
+nn_rules(role = "neurons")[, c("id", "expr", "checked_on")]
 nn_rules(role = "categories")[, c("id", "ref", "page")]
-nn_references()
+head(nn_references(), 3)
 }

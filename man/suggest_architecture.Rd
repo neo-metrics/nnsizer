@@ -10,7 +10,8 @@ suggest_architecture(
   extra = NULL,
   min_ratio = 10,
   baseline = TRUE,
-  labels_from = NULL
+  labels_from = NULL,
+  rules = nn_rules()
 )
 }
 \arguments{
@@ -35,6 +36,10 @@ points on the total (sum) of the numeric inputs. Give the names of the
 variables the categories were derived from to declare it yourself, or
 `FALSE` to state that the categories come from an independent source
 (for example standard setting or an external criterion).}
+
+\item{rules}{A rule table. Default [nn_rules()]. The caps `heaton_cap`
+(fewer hidden neurons than twice the inputs) and `huang_cap` apply only
+when they are in the table.}
 }
 \value{
 An object of class `nn_suggestion`.
@@ -46,8 +51,13 @@ against published sample-size ratios. Each candidate keeps the rules
 that produced it, so the source and page can be reported.
 }
 \details{
-Only rules whose statement was read in the source they are cited to are
-used (see [nn_rules()]).
+The candidates come from the rules with role `"neurons"` in `rules`
+(by default [nn_rules()], whose statements were all read in the sources
+they are cited to). Because the rules are a table, a rule can be dropped
+by filtering it out, and a rule from a newer study can be added with
+[nn_rule()]; the report then cites it as added by the user. Whatever the
+rules suggest, [compare_architectures()] decides among the candidates by
+cross-validation, so the rules only set the starting points.
 }
 \examples{
 s <- suggest_architecture(Species ~ ., iris)

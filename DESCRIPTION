@@ -1,25 +1,29 @@
 Package: nnsizer
 Type: Package
 Title: Reference-Based Architecture Advice for Feed-Forward Neural Networks
-Version: 0.4.1
+Version: 0.5.0
 Authors@R: person("Febrian", "Solikhin", role = c("aut", "cre"),
     email = "febriansolikhin.2023@student.uny.ac.id")
 Description: Suggests starting architectures (hidden layers and neurons)
-    for multilayer perceptrons from published rules of thumb, counts the
-    number of weights of each candidate and checks it against published
-    sample-size ratios (Baum and Haussler, 1989 <doi:10.1162/neco.1989.1.1.151>;
-    Alwosheel, van Cranenburgh and Chorus, 2018 <doi:10.1016/j.jocm.2018.07.002>),
+    for multilayer perceptrons on tabular data, for classification or
+    regression, from published rules of thumb, counts the number of weights
+    of each candidate and checks it against published sample-size ratios
+    (Baum and Haussler, 1989 <doi:10.1162/neco.1989.1.1.151>; Alwosheel,
+    van Cranenburgh and Chorus, 2018 <doi:10.1016/j.jocm.2018.07.002>),
     compares the candidates and a model without a hidden layer by repeated
     k-fold cross-validation with 'nnet', and writes a report that explains
     the choice and cites the sources, with page numbers and the original
-    statements. When no categories are given, it suggests how many the
-    inputs support from mixture-model BIC (Fraley and Raftery, 1998),
-    the gap statistic, silhouette width and
-    the Calinski-Harabasz ratio, reports how far these agree, and flags
-    the circularity of training a network on categories derived from its
-    own inputs. Built for measurement data such as item scores and ability
-    estimates.
+    statements. The rules are kept in a table that users can filter, extend
+    with rules from newer studies, save and reload, and each report records
+    which rules it used and when they were checked. When no categories are
+    given, it suggests how many the inputs support from mixture-model BIC
+    (Fraley and Raftery, 1998), the gap statistic, silhouette width and the
+    Calinski-Harabasz ratio, reports how far these agree, and flags the
+    circularity of training a network on categories derived from its own
+    inputs.
 License: GPL (>= 3)
+URL: https://github.com/neo-metrics/nnsizer
+BugReports: https://github.com/neo-metrics/nnsizer/issues
 Encoding: UTF-8
 Depends: R (>= 4.0.0)
 Imports:

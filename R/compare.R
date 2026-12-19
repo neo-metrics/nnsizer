@@ -334,9 +334,9 @@ print.nn_comparison <- function(x, ...) {
 #' res
 #' @export
 recommend_nn <- function(formula, data, extra = NULL, min_ratio = 10, baseline = TRUE,
-                         labels_from = NULL, ...) {
+                         labels_from = NULL, rules = nn_rules(), ...) {
   s <- suggest_architecture(formula, data, extra = extra, min_ratio = min_ratio, baseline = baseline,
-                            labels_from = labels_from)
+                            labels_from = labels_from, rules = rules)
   compare_architectures(s, ...)
 }
 

@@ -84,7 +84,7 @@ nn_report <- function(x, file = NULL, format = c("markdown", "text")) {
            "",
            "Rules behind the candidates:", "")
   used <- unique(unlist(strsplit(tab$rules, ", ")))
-  rl <- nn_rules()
+  rl <- if (!is.null(sug$rules_used) && "source" %in% names(sug$rules_used)) sug$rules_used else nn_rules()
   for (id in used) {
     if (id == "smallest") {
       out <- c(out, "- `smallest`: one hidden neuron, kept as a baseline.")
@@ -95,12 +95,20 @@ nn_report <- function(x, file = NULL, format = c("markdown", "text")) {
                            "), kept as a baseline to show whether a hidden layer adds anything."))
     } else {
       r <- rl[rl$id == id, ]
-      out <- c(out, paste0("- `", id, "`: ", r$formula, " (", .short_cite(r$ref),
-                           ", ", r$page, ")",
-                           if (r$status != "verified") " **[second-hand: check the primary source]**" else ""))
+      out <- c(out, paste0("- `", id, "`: ", r$formula, " (", .rule_cite(r),
+                           if (nzchar(r$page)) paste0(", ", r$page) else "", ")",
+                           if (r$source == "user") " **[rule added by the user]**" else ""))
     }
   }
-  out <- c(out, "")
+  n_user <- sum(rl$source == "user")
+  out <- c(out, "", paste0(
+    "Rule table: the built-in rules of nnsizer, checked against their sources on ",
+    attr(nn_rules(), "registry_checked"),
+    if (n_user) paste0(", plus ", n_user, " rule", if (n_user > 1) "s" else "",
+                       " added by the user (", paste(rl$id[rl$source == "user"], collapse = ", "), ")") else "",
+    if (any(rl$source == "built-in") && sum(rl$source == "built-in") < nrow(nn_rules()))
+      paste0("; ", nrow(nn_rules()) - sum(rl$source == "built-in"), " built-in rule(s) were left out") else "",
+    "."), "")
 
   rule_based <- !tab$rules %in% c("smallest", "no_hidden")
   out <- c(out, sec("Sample-size check"), "",
@@ -169,9 +177,10 @@ nn_report <- function(x, file = NULL, format = c("markdown", "text")) {
                    if (any(grepl("Huang", sug$notes))) "huang2003",
                    if (!is.null(cmp) && cmp$selection == "one_se") "chen2021",
                    if ("cat_gap" %in% cat_ids) "maechler2023"))
-  refs <- nn_references(keys)
-  refs <- refs[order(refs$citation), ]
-  out <- c(out, h(2, "References"), "", paste0("- ", refs$citation), "")
+  refs <- nn_references(keys)$citation
+  user_used <- rl[rl$id %in% used & rl$source == "user", ]
+  refs <- sort(unique(c(refs, user_used$citation)))
+  out <- c(out, h(2, "References"), "", paste0("- ", refs), "")
 
   out <- c(out, h(2, "Statements used, with pages"), "")
   ids <- unique(c("one_layer", "two_layers_rare", used[used %in% rl$id], "ratio_10x",
@@ -196,8 +205,10 @@ nn_report <- function(x, file = NULL, format = c("markdown", "text")) {
   for (id in ids) {
     r <- rl[rl$id == id, ]
     if (!nrow(r)) next
-    out <- c(out, paste0("- ", .short_cite(r$ref), ", ", r$page, ": \"", r$quote, "\"",
-                         if (r$status != "verified") " [second-hand: check the primary source]" else "",
+    if (!nzchar(r$quote)) next
+    out <- c(out, paste0("- ", .rule_cite(r), if (nzchar(r$page)) paste0(", ", r$page) else "",
+                         ": \"", r$quote, "\"",
+                         if (r$source == "user") " [rule added by the user]" else "",
                          if (nzchar(r$note)) paste0(" Note: ", r$note) else ""))
   }
   out
@@ -408,7 +419,8 @@ nn_report <- function(x, file = NULL, format = c("markdown", "text")) {
     "Multilayer perceptrons with one hidden layer were considered, since one hidden layer ",
     "can approximate any measurable function given enough hidden units (Hornik et al., 1989). ",
     "Candidate numbers of hidden neurons (", paste(hid, collapse = ", "),
-    ") were derived from published rules of thumb (Heaton, 2017) and from the largest ",
+    ") were derived from published rules of thumb (Heaton, 2017",
+    .user_rule_cites(cmp$suggestion), ") and from the largest ",
     "networks the sample could support",
     if (has0) paste0(", and a model without a hidden layer (", .baseline_name(prof$type),
                      ") was included as a baseline") else "",
@@ -443,4 +455,13 @@ summary.nn_comparison <- function(object, ...) {
 summary.nn_suggestion <- function(object, ...) {
   cat(nn_report(object, format = "text"), sep = "\n")
   invisible(object)
+}
+
+.user_rule_cites <- function(sug) {
+  rl <- sug$rules_used
+  if (is.null(rl) || !"source" %in% names(rl)) return("")
+  used <- unique(unlist(strsplit(sug$candidates$rules, ", ")))
+  u <- rl[rl$id %in% used & rl$source == "user" & nzchar(rl$cite), ]
+  if (!nrow(u)) return("")
+  paste0("; ", paste(sub(" \\(([^)]*)\\)$", ", \\1", u$cite), collapse = "; "))
 }

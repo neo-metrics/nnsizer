@@ -1,4 +1,8 @@
 ## Registry of references and rules used by nnsizer.
+
+## Date on which the statements of the built-in rules were last checked
+## against their sources. Bump it whenever the built-in registry changes.
+.registry_checked <- "2026-12-17"
 ##
 ## Every rule carries the source, the page and the original statement, and a
 ## `status`. Since 0.3.0 every rule is "verified": its statement was read in
@@ -70,10 +74,13 @@
 }
 
 .nn_rules <- function() {
-  r <- function(id, role, label, formula, ref, page, quote, status, note = "") {
+  r <- function(id, role, label, formula, ref, page, quote, status, note = "",
+                expr = "") {
     data.frame(id = id, role = role, label = label, formula = formula,
-               ref = ref, page = page, quote = quote, status = status,
-               note = note, stringsAsFactors = FALSE)
+               expr = expr, ref = ref, page = page, quote = quote,
+               status = status, note = note, source = "built-in",
+               checked_on = .registry_checked, citation = "", cite = "",
+               stringsAsFactors = FALSE)
   }
   rbind(
     r("one_layer", "layers",
@@ -95,13 +102,14 @@
       "heaton2017", "blog post (no page)",
       "The number of hidden neurons should be between the size of the input layer and the size of the output layer.",
       "verified",
-      "The rule gives a range; nnsizer takes its midpoint as the candidate."),
+      "The rule gives a range; nnsizer takes its midpoint as the candidate.",
+      expr = "max(1, round((n_out + n_in) / 2))"),
     r("heaton_two_thirds", "neurons",
       "2/3 of inputs plus outputs (Heaton)",
       "h = ceiling(2/3 * n_in) + n_out",
       "heaton2017", "blog post (no page)",
       "The number of hidden neurons should be 2/3 the size of the input layer, plus the size of the output layer.",
-      "verified"),
+      "verified", expr = "ceiling(2 / 3 * n_in) + n_out"),
     r("heaton_cap", "cap",
       "Fewer than twice the inputs (Heaton)",
       "h < 2 * n_in",
@@ -121,14 +129,16 @@
       "baum1989", "p. 151 (abstract)",
       "if m >= O(W/e log N/e) random examples can be loaded on a feedforward network of linear threshold functions ... then one has confidence approaching certainty that the network will correctly classify a fraction 1 - e",
       "verified",
-      "The factor 10 is the usual reading of W/e for e = 0.1; Baum and Haussler do not write the number 10. Alwosheel et al. (2018, p. 168) state the 10x rule and cite them."),
+      "The factor 10 is the usual reading of W/e for e = 0.1; Baum and Haussler do not write the number 10. Alwosheel et al. (2018, p. 168) state the 10x rule and cite them.",
+      expr = "max_hidden(10)"),
     r("sample_max_50x", "neurons",
       "Largest 1-layer net with n >= 50 x weights",
       "largest h with n >= 50 * W(h)",
       "alwosheel2018", "p. 167 (abstract); p. 175",
       "we advise to use a minimum sample size of fifty times the number of weights in the ANN",
       "verified",
-      "Derived from discrete-choice data; treat it as a conservative bound."),
+      "Derived from discrete-choice data; treat it as a conservative bound.",
+      expr = "max_hidden(50)"),
     r("ratio_10x", "sample_size",
       "At least 10 observations per weight",
       "n >= 10 * W",
@@ -230,24 +240,38 @@
 #' `nn_references()` returns the full citations and, in `checked`, where each
 #' citation's details were checked and what is still unconfirmed.
 #'
-#' @param status Optional filter. Since version 0.3.0 every rule is
-#'   `"verified"`: its statement was read in the source it is cited to.
+#' The rules are data, not code. Rules with role `"neurons"` carry an R
+#' expression (column `expr`) that [suggest_architecture()] evaluates to get
+#' a candidate number of hidden neurons. The table can therefore be filtered
+#' (to drop a rule), extended with [nn_rule()] (to add a rule from a newer
+#' study), saved with [nn_rules_write()] and read back with
+#' [nn_rules_read()], and passed to [suggest_architecture()] through its
+#' `rules` argument. Each row records its `source` (`"built-in"` or
+#' `"user"`) and the date its statement was last checked (`checked_on`), so
+#' a report shows which version of the evidence it rests on.
+#'
+#' @param status Optional filter: `"verified"` (built-in rules whose
+#'   statement was read in the source they are cited to) or `"user"`.
 #' @param role Optional filter on the role, e.g. `"neurons"`, `"categories"`
 #'   or `"reduction"`.
-#' @return A data frame.
+#' @return A data frame with one row per rule. Its attribute
+#'   `"registry_checked"` gives the date the built-in rules were last
+#'   checked.
 #' @examples
 #' nn_rules("verified")[, c("id", "formula", "ref", "page")]
+#' nn_rules(role = "neurons")[, c("id", "expr", "checked_on")]
 #' nn_rules(role = "categories")[, c("id", "ref", "page")]
-#' nn_references()
+#' head(nn_references(), 3)
 #' @export
 nn_rules <- function(status = NULL, role = NULL) {
   x <- .nn_rules()
   if (!is.null(role)) x <- x[x$role %in% role, , drop = FALSE]
   if (!is.null(status)) {
-    status <- match.arg(status, c("verified", "second-hand"))
+    status <- match.arg(status, c("verified", "user"))
     x <- x[x$status == status, , drop = FALSE]
   }
   rownames(x) <- NULL
+  attr(x, "registry_checked") <- .registry_checked
   x
 }
 
@@ -259,4 +283,167 @@ nn_references <- function(keys = NULL) {
   if (!is.null(keys)) x <- x[x$key %in% keys, , drop = FALSE]
   rownames(x) <- NULL
   x
+}
+
+#' Define a rule of your own
+#'
+#' Creates a one-row rule table that can be added to [nn_rules()] with
+#' `rbind()` and passed to [suggest_architecture()]. Use it when a newer
+#' study gives a rule nnsizer does not have, or to try a rule from your own
+#' field. The rule's source, page and statement are carried into the
+#' report, marked as added by the user.
+#'
+#' The expression is evaluated with these values only: `n_in` (number of
+#' inputs after encoding), `n_out` (output units), `n` (observations) and
+#' the helper `max_hidden(ratio)`, the largest single-layer network with at
+#' least `ratio` observations per weight. Only arithmetic (`+`, `-`, `*`,
+#' `/`, `^`) and `round()`, `ceiling()`, `floor()`, `trunc()`, `sqrt()`,
+#' `log()`, `log2()`, `log10()`, `exp()`, `abs()`, `min()` and `max()` are
+#' allowed, so a rule table read from a file cannot run other code. The result is rounded to a whole number of neurons; results
+#' below 1 are dropped.
+#'
+#' @param id Short identifier, unique in the table (letters, digits, `_`).
+#' @param expr An R expression as a string, e.g. `"round(sqrt(n_in * n_out))"`.
+#' @param label Short description shown in the report.
+#' @param cite Short citation for the text, e.g. `"Masters (1993)"`.
+#' @param citation Full reference for the reference list.
+#' @param page Page or location of the statement.
+#' @param quote The original statement, quoted from the source.
+#' @param note Optional remark.
+#' @param role `"neurons"` (default). Only rules with this role produce
+#'   candidates.
+#' @return A data frame with the columns of [nn_rules()].
+#' @examples
+#' geo <- nn_rule("geometric_mean", "round(sqrt(n_in * n_out))",
+#'   label = "Geometric mean of input and output size",
+#'   cite = "Example (2027)", citation = "Example, A. (2027). A rule.",
+#'   page = "p. 1", quote = "Use the geometric mean.")
+#' my_rules <- rbind(nn_rules(), geo)
+#' s <- suggest_architecture(Species ~ ., iris, rules = my_rules)
+#' s$candidates[, c("hidden", "rules")]
+#' @export
+nn_rule <- function(id, expr, label, cite, citation, page = "", quote = "",
+                    note = "", role = "neurons") {
+  chk <- function(v, nm) {
+    if (!is.character(v) || length(v) != 1 || is.na(v)) {
+      stop("`", nm, "` must be a single string.", call. = FALSE)
+    }
+  }
+  for (nm in c("id", "expr", "label", "cite", "citation", "page", "quote", "note", "role")) {
+    chk(get(nm), nm)
+  }
+  if (!grepl("^[A-Za-z][A-Za-z0-9_]*$", id)) {
+    stop("`id` may contain only letters, digits and underscores, starting with a letter.",
+         call. = FALSE)
+  }
+  if (id %in% c("user", "smallest", "no_hidden")) {
+    stop("`id` '", id, "' is reserved.", call. = FALSE)
+  }
+  x <- data.frame(id = id, role = role, label = label, formula = expr,
+                  expr = expr, ref = id, page = page, quote = quote,
+                  status = "user", note = note, source = "user",
+                  checked_on = format(Sys.Date()), citation = citation,
+                  cite = cite, stringsAsFactors = FALSE)
+  .validate_rules(x)
+  x
+}
+
+#' Save and read a rule table
+#'
+#' `nn_rules_write()` writes a rule table to a CSV file and
+#' `nn_rules_read()` reads it back and checks it, so a team can keep its
+#' own version of the rules (for example after a new study is published)
+#' without waiting for a new release of nnsizer.
+#'
+#' @param rules A rule table, as returned by [nn_rules()] or built with
+#'   [nn_rule()].
+#' @param file Path to a CSV file.
+#' @return `nn_rules_write()` returns `file` invisibly. `nn_rules_read()`
+#'   returns the rule table.
+#' @examples
+#' f <- tempfile(fileext = ".csv")
+#' nn_rules_write(nn_rules(), f)
+#' r <- nn_rules_read(f)
+#' identical(r$id, nn_rules()$id)
+#' @export
+nn_rules_write <- function(rules, file) {
+  .validate_rules(rules)
+  utils::write.csv(as.data.frame(rules), file, row.names = FALSE, fileEncoding = "UTF-8")
+  invisible(file)
+}
+
+#' @rdname nn_rules_write
+#' @export
+nn_rules_read <- function(file) {
+  x <- utils::read.csv(file, stringsAsFactors = FALSE, colClasses = "character",
+                       fileEncoding = "UTF-8", na.strings = character())
+  .validate_rules(x)
+  attr(x, "registry_checked") <- .registry_checked
+  x
+}
+
+.rule_columns <- c("id", "role", "label", "formula", "expr", "ref", "page",
+                   "quote", "status", "note", "source", "checked_on",
+                   "citation", "cite")
+
+.validate_rules <- function(rules) {
+  if (!is.data.frame(rules)) stop("`rules` must be a data frame.", call. = FALSE)
+  miss <- setdiff(.rule_columns, names(rules))
+  if (length(miss)) {
+    stop("The rule table lacks column(s): ", paste(miss, collapse = ", "), ".",
+         call. = FALSE)
+  }
+  if (anyDuplicated(rules$id)) {
+    stop("Rule ids must be unique; duplicated: ",
+         paste(unique(rules$id[duplicated(rules$id)]), collapse = ", "), ".",
+         call. = FALSE)
+  }
+  user <- rules$source == "user"
+  if (any(user & !nzchar(rules$citation))) {
+    stop("Every user rule needs a `citation`.", call. = FALSE)
+  }
+  builtin_refs <- .nn_refs()$key
+  bad_ref <- !user & !rules$ref %in% builtin_refs
+  if (any(bad_ref)) {
+    stop("Unknown reference key(s) in built-in rules: ",
+         paste(rules$ref[bad_ref], collapse = ", "), ".", call. = FALSE)
+  }
+  neu <- rules$role == "neurons" & nzchar(rules$expr)
+  for (i in which(neu)) {
+    v <- tryCatch(.eval_rule(rules$expr[i], n_in = 4, n_out = 3, n = 150),
+                  error = function(e) e)
+    if (inherits(v, "error") || !is.numeric(v) || length(v) != 1) {
+      stop("The expression of rule '", rules$id[i], "' (", rules$expr[i],
+           ") does not give a single number: ",
+           if (inherits(v, "error")) conditionMessage(v) else "wrong result", ".",
+           call. = FALSE)
+    }
+  }
+  invisible(TRUE)
+}
+
+## Evaluate a rule expression in an environment that holds only the data
+## sizes and the max_hidden() helper; base R functions come from baseenv().
+.rule_allowed <- c("n_in", "n_out", "n", "max_hidden", "+", "-", "*", "/", "^",
+                   "(", "round", "ceiling", "floor", "trunc", "sqrt", "log",
+                   "log2", "log10", "exp", "abs", "min", "max")
+
+.eval_rule <- function(expr, n_in, n_out, n) {
+  e <- str2lang(expr)
+  bad <- setdiff(all.names(e), .rule_allowed)
+  if (length(bad)) {
+    stop("not allowed in a rule expression: ", paste(bad, collapse = ", "),
+         " (use n_in, n_out, n, max_hidden() and arithmetic)", call. = FALSE)
+  }
+  env <- new.env(parent = baseenv())
+  env$n_in <- n_in
+  env$n_out <- n_out
+  env$n <- n
+  env$max_hidden <- function(ratio) .max_hidden_for_ratio(n, n_in, n_out, ratio)
+  eval(e, env)
+}
+
+## Short citation of a rule's source, for text.
+.rule_cite <- function(r) {
+  if (nrow(r) && identical(r$source, "user") && nzchar(r$cite)) r$cite else .short_cite(r$ref)
 }
