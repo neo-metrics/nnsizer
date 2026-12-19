@@ -3,7 +3,8 @@ Type: Package
 Title: Reference-Based Architecture Advice for Feed-Forward Neural Networks
 Version: 0.5.0
 Authors@R: person("Febrian", "Solikhin", role = c("aut", "cre"),
-    email = "febriansolikhin.2023@student.uny.ac.id")
+    email = "febriansolikhin.2023@student.uny.ac.id",
+    comment = c(ORCID = "0000-0001-8088-347X"))
 Description: Suggests starting architectures (hidden layers and neurons)
     for multilayer perceptrons on tabular data, for classification or
     regression, from published rules of thumb, counts the number of weights

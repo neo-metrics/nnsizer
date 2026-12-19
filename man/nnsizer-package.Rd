@@ -30,7 +30,7 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Febrian Solikhin \email{febriansolikhin.2023@student.uny.ac.id}
+\strong{Maintainer}: Febrian Solikhin \email{febriansolikhin.2023@student.uny.ac.id} (\href{https://orcid.org/0000-0001-8088-347X}{ORCID})
 
 }
 \keyword{internal}
